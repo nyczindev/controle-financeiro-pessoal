@@ -1,0 +1,142 @@
+"""Lógica principal do controle financeiro pessoal.
+
+Este módulo não conhece a interface de linha de comando: ele só cuida
+dos dados (carregar, salvar, adicionar, remover e resumir). Isso facilita
+testar as regras sem precisar simular o terminal.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+
+TIPOS_VALIDOS = ("receita", "despesa")
+
+
+@dataclass
+class Lancamento:
+    """Um lançamento financeiro (receita ou despesa)."""
+
+    id: str
+    tipo: str  # "receita" ou "despesa"
+    descricao: str
+    valor: float
+    categoria: str
+    data: str  # formato ISO: AAAA-MM-DD
+
+    def validar(self) -> None:
+        """Levanta ValueError se algum campo estiver inválido."""
+        if self.tipo not in TIPOS_VALIDOS:
+            raise ValueError(f"Tipo inválido: {self.tipo!r}. Use 'receita' ou 'despesa'.")
+        if not self.descricao.strip():
+            raise ValueError("A descrição não pode ficar vazia.")
+        if self.valor <= 0:
+            raise ValueError("O valor precisa ser maior que zero.")
+        if not self.categoria.strip():
+            raise ValueError("A categoria não pode ficar vazia.")
+        # fromisoformat levanta ValueError se a data não for AAAA-MM-DD válida
+        date.fromisoformat(self.data)
+
+
+def carregar(caminho: str | Path) -> list[Lancamento]:
+    """Lê os lançamentos do arquivo JSON. Se não existir, retorna lista vazia."""
+    caminho = Path(caminho)
+    if not caminho.exists():
+        return []
+    dados = json.loads(caminho.read_text(encoding="utf-8"))
+    return [Lancamento(**item) for item in dados]
+
+
+def salvar(caminho: str | Path, lancamentos: list[Lancamento]) -> None:
+    """Grava todos os lançamentos no arquivo JSON."""
+    caminho = Path(caminho)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    conteudo = json.dumps(
+        [asdict(lancamento) for lancamento in lancamentos],
+        ensure_ascii=False,
+        indent=2,
+    )
+    caminho.write_text(conteudo + "\n", encoding="utf-8")
+
+
+def adicionar(
+    lancamentos: list[Lancamento],
+    tipo: str,
+    descricao: str,
+    valor: float,
+    categoria: str,
+    data_lancamento: str | None = None,
+) -> Lancamento:
+    """Cria, valida e adiciona um lançamento à lista. Retorna o lançamento criado."""
+    novo = Lancamento(
+        id=uuid.uuid4().hex[:8],  # id curto, fácil de digitar para remover
+        tipo=tipo.strip().lower(),
+        descricao=descricao.strip(),
+        valor=round(float(valor), 2),
+        categoria=categoria.strip().lower(),
+        data=data_lancamento or date.today().isoformat(),
+    )
+    novo.validar()
+    lancamentos.append(novo)
+    return novo
+
+
+def remover(lancamentos: list[Lancamento], lancamento_id: str) -> Lancamento:
+    """Remove o lançamento com o id informado. Levanta ValueError se não achar."""
+    for indice, lancamento in enumerate(lancamentos):
+        if lancamento.id == lancamento_id:
+            return lancamentos.pop(indice)
+    raise ValueError(f"Nenhum lançamento encontrado com o id '{lancamento_id}'.")
+
+
+def filtrar(
+    lancamentos: list[Lancamento],
+    mes: str | None = None,
+    tipo: str | None = None,
+) -> list[Lancamento]:
+    """Filtra por mês (AAAA-MM) e/ou tipo, ordenando por data."""
+    resultado = lancamentos
+    if mes:
+        resultado = [item for item in resultado if item.data.startswith(mes)]
+    if tipo:
+        resultado = [item for item in resultado if item.tipo == tipo]
+    return sorted(resultado, key=lambda item: item.data)
+
+
+def resumo_do_mes(lancamentos: list[Lancamento], mes: str) -> dict:
+    """Resume um mês: entradas, saídas, saldo e totais por categoria."""
+    do_mes = filtrar(lancamentos, mes=mes)
+    entradas = sum(item.valor for item in do_mes if item.tipo == "receita")
+    saidas = sum(item.valor for item in do_mes if item.tipo == "despesa")
+
+    por_categoria: dict[str, dict[str, float]] = {}
+    for item in do_mes:
+        totais = por_categoria.setdefault(item.categoria, {"receita": 0.0, "despesa": 0.0})
+        totais[item.tipo] = round(totais[item.tipo] + item.valor, 2)
+
+    return {
+        "mes": mes,
+        "quantidade": len(do_mes),
+        "entradas": round(entradas, 2),
+        "saidas": round(saidas, 2),
+        "saldo": round(entradas - saidas, 2),
+        "por_categoria": por_categoria,
+    }
+
+
+def exportar_csv(lancamentos: list[Lancamento], caminho: str | Path) -> Path:
+    """Exporta os lançamentos para CSV (abre no Excel / Google Planilhas)."""
+    caminho = Path(caminho)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with caminho.open("w", encoding="utf-8", newline="") as arquivo:
+        escritor = csv.writer(arquivo, delimiter=";")
+        escritor.writerow(["id", "data", "tipo", "descricao", "categoria", "valor"])
+        for item in sorted(lancamentos, key=lambda lancamento: lancamento.data):
+            escritor.writerow(
+                [item.id, item.data, item.tipo, item.descricao, item.categoria, f"{item.valor:.2f}"]
+            )
+    return caminho

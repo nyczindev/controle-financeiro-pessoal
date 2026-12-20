@@ -1,0 +1,117 @@
+# 💰 Controle Financeiro Pessoal
+
+[![tests](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml/badge.svg)](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml)
+
+Aplicativo de linha de comando (CLI) em Python para registrar receitas e
+despesas, organizar por categorias e acompanhar o saldo do mês — sem
+instalar nada, usando só a biblioteca padrão do Python.
+
+## Por que eu fiz
+
+Queria um jeito simples de controlar para onde meu dinheiro vai sem
+depender de planilha nem de aplicativo pago. Também foi uma forma de
+praticar Python com um problema real: separar a lógica dos dados da
+interface, persistir em arquivo e escrever testes automatizados.
+
+## Funcionalidades
+
+- ➕ Adicionar receitas e despesas (com descrição, valor, categoria e data)
+- 📋 Listar lançamentos, com filtro por mês e por tipo
+- 🗑️ Remover um lançamento pelo id
+- 📊 Resumo do mês: total de entradas, saídas, saldo e totais por categoria
+- 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente)
+- 📤 Exportação para CSV (abre no Excel e no Google Planilhas)
+- ✅ Validações: valor maior que zero, tipo válido e data no formato correto
+
+## Tecnologias
+
+- **Python 3.10+** — somente biblioteca padrão (`argparse`, `json`, `csv`,
+  `dataclasses`, `unittest`)
+- Nenhuma dependência externa: é só baixar e rodar
+
+## Como rodar
+
+Pré-requisito: Python 3.10 ou mais novo instalado.
+
+```bash
+# 1. Clone o repositório
+git clone https://github.com/nyczindev/controle-financeiro-pessoal.git
+cd controle-financeiro-pessoal
+
+# 2. Adicione alguns lançamentos
+python main.py adicionar receita "Salário" 2500 trabalho
+python main.py adicionar despesa "Mercado" 320.50 alimentacao
+python main.py adicionar despesa "Conta de luz" 150 moradia --data 2026-12-10
+
+# 3. Veja a lista e o resumo do mês
+python main.py listar
+python main.py resumo
+
+# 4. Remova um lançamento pelo id mostrado na lista
+python main.py remover a1b2c3d4
+
+# 5. Exporte para CSV
+python main.py exportar lancamentos.csv
+```
+
+> No Windows, se o comando `python` não funcionar, tente `py main.py ...`.
+> Para filtrar outro mês: `python main.py listar --mes 2026-11` e
+> `python main.py resumo --mes 2026-11`.
+
+### Exemplo de saída do resumo
+
+```text
+Resumo de 2026-12 (3 lançamentos)
+  Entradas: R$ 2.500,00
+  Saídas:   R$ 470,50
+  Saldo:    R$ 2.029,50
+  Por categoria:
+    alimentacao     entrou R$ 0,00 | saiu R$ 320,50
+    moradia         entrou R$ 0,00 | saiu R$ 150,00
+    trabalho        entrou R$ 2.500,00 | saiu R$ 0,00
+```
+
+## Testes
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Os testes cobrem a lógica principal: adicionar/remover, validações,
+resumo do mês, filtro por tipo, salvar/carregar JSON e exportar CSV.
+
+## Estrutura do projeto
+
+```text
+controle-financeiro-pessoal/
+├── main.py               # interface de linha de comando (argparse)
+├── financas.py           # lógica: lançamentos, resumo, JSON e CSV
+├── tests/
+│   └── test_financas.py  # testes automatizados (unittest)
+├── .gitignore            # ignora dados.json e CSVs gerados
+├── .github/workflows/    # CI: roda os testes a cada push (GitHub Actions)
+├── LICENSE               # licença MIT
+└── README.md
+```
+
+A separação entre `main.py` e `financas.py` é de propósito: a lógica não
+depende do terminal, então dá para testá-la isoladamente e, no futuro,
+reaproveitá-la numa interface gráfica ou web.
+
+## Limitações
+
+- É uma ferramenta de terminal, para uma pessoa só: sem login, sem
+  sincronização entre aparelhos e sem interface gráfica (ainda).
+- Os dados ficam num arquivo JSON local — simples de entender e de fazer
+  backup, mas não é um banco de dados de verdade.
+- Não importa extrato de banco automaticamente; cada lançamento é digitado.
+
+## O que eu aprendi / próximos passos
+
+- Separar regra de negócio da interface deixa o código mais fácil de testar
+- `argparse` com subcomandos organiza bem uma CLI
+- Escrever testes antes de mexer no código dá segurança para refatorar
+
+Próximos passos que quero explorar: limite de gasto por categoria com
+alerta, gráfico simples do mês e uma versão web reaproveitando
+`financas.py`.

@@ -1,0 +1,140 @@
+"""Interface de linha de comando (CLI) do controle financeiro pessoal.
+
+Exemplos:
+    python main.py adicionar receita "Salário" 2500 trabalho
+    python main.py adicionar despesa "Mercado" 320.50 alimentacao --data 2026-12-05
+    python main.py listar --mes 2026-12
+    python main.py resumo --mes 2026-12
+    python main.py remover a1b2c3d4
+    python main.py exportar lancamentos.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import date
+
+from financas import (
+    adicionar,
+    carregar,
+    exportar_csv,
+    filtrar,
+    remover,
+    resumo_do_mes,
+    salvar,
+)
+
+ARQUIVO_PADRAO = "dados.json"
+
+
+def formatar_reais(valor: float) -> str:
+    """Formata 1234.5 como R$ 1.234,50."""
+    texto = f"{valor:,.2f}"  # 1,234.50 no padrão americano
+    texto = texto.replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {texto}"
+
+
+def montar_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Controle financeiro pessoal pelo terminal."
+    )
+    parser.add_argument(
+        "--arquivo",
+        default=ARQUIVO_PADRAO,
+        help=f"arquivo JSON com os dados (padrão: {ARQUIVO_PADRAO})",
+    )
+    subcomandos = parser.add_subparsers(dest="comando", required=True)
+
+    p_adicionar = subcomandos.add_parser("adicionar", help="adiciona receita ou despesa")
+    p_adicionar.add_argument("tipo", choices=["receita", "despesa"])
+    p_adicionar.add_argument("descricao")
+    p_adicionar.add_argument("valor", type=float)
+    p_adicionar.add_argument("categoria")
+    p_adicionar.add_argument("--data", help="data no formato AAAA-MM-DD (padrão: hoje)")
+
+    p_listar = subcomandos.add_parser("listar", help="lista os lançamentos")
+    p_listar.add_argument("--mes", help="filtra pelo mês AAAA-MM")
+    p_listar.add_argument("--tipo", choices=["receita", "despesa"])
+
+    p_remover = subcomandos.add_parser("remover", help="remove um lançamento pelo id")
+    p_remover.add_argument("id")
+
+    p_resumo = subcomandos.add_parser("resumo", help="resumo de um mês")
+    p_resumo.add_argument(
+        "--mes",
+        default=date.today().strftime("%Y-%m"),
+        help="mês no formato AAAA-MM (padrão: mês atual)",
+    )
+
+    p_exportar = subcomandos.add_parser("exportar", help="exporta para CSV")
+    p_exportar.add_argument("destino", nargs="?", default="lancamentos.csv")
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = montar_parser().parse_args(argv)
+    lancamentos = carregar(args.arquivo)
+
+    try:
+        if args.comando == "adicionar":
+            novo = adicionar(
+                lancamentos,
+                tipo=args.tipo,
+                descricao=args.descricao,
+                valor=args.valor,
+                categoria=args.categoria,
+                data_lancamento=args.data,
+            )
+            salvar(args.arquivo, lancamentos)
+            print(
+                f"Adicionado [{novo.id}] {novo.tipo}: {novo.descricao} "
+                f"({formatar_reais(novo.valor)}) em {novo.data}."
+            )
+
+        elif args.comando == "listar":
+            itens = filtrar(lancamentos, mes=args.mes, tipo=args.tipo)
+            if not itens:
+                print("Nenhum lançamento encontrado.")
+                return 0
+            for item in itens:
+                sinal = "+" if item.tipo == "receita" else "-"
+                print(
+                    f"{item.data}  [{item.id}]  {sinal} {formatar_reais(item.valor):>12}  "
+                    f"{item.categoria:<15} {item.descricao}"
+                )
+
+        elif args.comando == "remover":
+            removido = remover(lancamentos, args.id)
+            salvar(args.arquivo, lancamentos)
+            print(f"Removido: {removido.descricao} ({formatar_reais(removido.valor)}).")
+
+        elif args.comando == "resumo":
+            resumo = resumo_do_mes(lancamentos, args.mes)
+            print(f"Resumo de {resumo['mes']} ({resumo['quantidade']} lançamentos)")
+            print(f"  Entradas: {formatar_reais(resumo['entradas'])}")
+            print(f"  Saídas:   {formatar_reais(resumo['saidas'])}")
+            print(f"  Saldo:    {formatar_reais(resumo['saldo'])}")
+            if resumo["por_categoria"]:
+                print("  Por categoria:")
+                for categoria, totais in sorted(resumo["por_categoria"].items()):
+                    print(
+                        f"    {categoria:<15} "
+                        f"entrou {formatar_reais(totais['receita'])} | "
+                        f"saiu {formatar_reais(totais['despesa'])}"
+                    )
+
+        elif args.comando == "exportar":
+            destino = exportar_csv(lancamentos, args.destino)
+            print(f"Exportado para {destino} ({len(lancamentos)} lançamentos).")
+
+    except ValueError as erro:
+        print(f"Erro: {erro}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
