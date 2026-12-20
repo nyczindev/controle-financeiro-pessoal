@@ -5,6 +5,7 @@ Exemplos:
     python main.py adicionar despesa "Mercado" 320.50 alimentacao --data 2026-12-05
     python main.py listar --mes 2026-12
     python main.py resumo --mes 2026-12
+    python main.py editar a1b2c3d4 --valor 299.90
     python main.py remover a1b2c3d4
     python main.py exportar lancamentos.csv
 """
@@ -18,6 +19,7 @@ from datetime import date
 from financas import (
     adicionar,
     carregar,
+    editar,
     exportar_csv,
     filtrar,
     remover,
@@ -56,6 +58,13 @@ def montar_parser() -> argparse.ArgumentParser:
     p_listar = subcomandos.add_parser("listar", help="lista os lançamentos")
     p_listar.add_argument("--mes", help="filtra pelo mês AAAA-MM")
     p_listar.add_argument("--tipo", choices=["receita", "despesa"])
+
+    p_editar = subcomandos.add_parser("editar", help="edita um lançamento pelo id")
+    p_editar.add_argument("id")
+    p_editar.add_argument("--descricao")
+    p_editar.add_argument("--valor", type=float)
+    p_editar.add_argument("--categoria")
+    p_editar.add_argument("--data", help="nova data no formato AAAA-MM-DD")
 
     p_remover = subcomandos.add_parser("remover", help="remove um lançamento pelo id")
     p_remover.add_argument("id")
@@ -104,6 +113,27 @@ def main(argv: list[str] | None = None) -> int:
                     f"{item.data}  [{item.id}]  {sinal} {formatar_reais(item.valor):>12}  "
                     f"{item.categoria:<15} {item.descricao}"
                 )
+
+        elif args.comando == "editar":
+            if all(
+                valor is None
+                for valor in (args.descricao, args.valor, args.categoria, args.data)
+            ):
+                print("Informe ao menos um campo para editar.", file=sys.stderr)
+                return 1
+            editado = editar(
+                lancamentos,
+                args.id,
+                descricao=args.descricao,
+                valor=args.valor,
+                categoria=args.categoria,
+                data_lancamento=args.data,
+            )
+            salvar(args.arquivo, lancamentos)
+            print(
+                f"Editado [{editado.id}] {editado.tipo}: {editado.descricao} "
+                f"({formatar_reais(editado.valor)}) em {editado.data}."
+            )
 
         elif args.comando == "remover":
             removido = remover(lancamentos, args.id)

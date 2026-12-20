@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from financas import (  # noqa: E402
     adicionar,
     carregar,
+    editar,
     exportar_csv,
     filtrar,
     remover,
@@ -111,6 +112,26 @@ class TestPersistencia(unittest.TestCase):
         self.assertEqual(linhas[0], "id;data;tipo;descricao;categoria;valor")
         self.assertIn("Mercado", linhas[1])
         self.assertIn("320.50", linhas[1])
+
+
+class TestEditar(unittest.TestCase):
+    def test_editar_so_os_campos_informados(self):
+        lancamentos = []
+        novo = adicionar(lancamentos, "despesa", "Mercado", 320.50, "alimentacao", "2026-12-07")
+        editado = editar(lancamentos, novo.id, valor=299.90)
+        self.assertEqual(editado.valor, 299.90)
+        self.assertEqual(editado.descricao, "Mercado")  # não mexeu no resto
+        self.assertEqual(editado.categoria, "alimentacao")
+
+    def test_editar_valida_o_resultado(self):
+        lancamentos = []
+        novo = adicionar(lancamentos, "despesa", "Mercado", 320.50, "alimentacao", "2026-12-07")
+        with self.assertRaises(ValueError):
+            editar(lancamentos, novo.id, valor=0)
+
+    def test_editar_id_inexistente(self):
+        with self.assertRaises(ValueError):
+            editar([], "nao-existe", valor=10)
 
 
 if __name__ == "__main__":

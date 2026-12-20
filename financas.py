@@ -93,6 +93,31 @@ def remover(lancamentos: list[Lancamento], lancamento_id: str) -> Lancamento:
     raise ValueError(f"Nenhum lançamento encontrado com o id '{lancamento_id}'.")
 
 
+def editar(
+    lancamentos: list[Lancamento],
+    lancamento_id: str,
+    *,
+    descricao: str | None = None,
+    valor: float | None = None,
+    categoria: str | None = None,
+    data_lancamento: str | None = None,
+) -> Lancamento:
+    """Edita só os campos informados de um lançamento e valida o resultado."""
+    for lancamento in lancamentos:
+        if lancamento.id == lancamento_id:
+            if descricao is not None:
+                lancamento.descricao = descricao.strip()
+            if valor is not None:
+                lancamento.valor = round(float(valor), 2)
+            if categoria is not None:
+                lancamento.categoria = categoria.strip().lower()
+            if data_lancamento is not None:
+                lancamento.data = data_lancamento
+            lancamento.validar()
+            return lancamento
+    raise ValueError(f"Nenhum lançamento encontrado com o id '{lancamento_id}'.")
+
+
 def filtrar(
     lancamentos: list[Lancamento],
     mes: str | None = None,

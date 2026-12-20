@@ -17,6 +17,7 @@ interface, persistir em arquivo e escrever testes automatizados.
 
 - ➕ Adicionar receitas e despesas (com descrição, valor, categoria e data)
 - 📋 Listar lançamentos, com filtro por mês e por tipo
+- ✏️ Editar um lançamento pelo id (só os campos que você informar)
 - 🗑️ Remover um lançamento pelo id
 - 📊 Resumo do mês: total de entradas, saídas, saldo e totais por categoria
 - 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente)
@@ -47,7 +48,8 @@ python main.py adicionar despesa "Conta de luz" 150 moradia --data 2026-12-10
 python main.py listar
 python main.py resumo
 
-# 4. Remova um lançamento pelo id mostrado na lista
+# 4. Corrija um valor ou remova um lançamento pelo id mostrado na lista
+python main.py editar a1b2c3d4 --valor 299.90
 python main.py remover a1b2c3d4
 
 # 5. Exporte para CSV
