@@ -18,6 +18,7 @@ from financas import (  # noqa: E402
     exportar_csv,
     filtrar,
     remover,
+    resumo_do_ano,
     resumo_do_mes,
     salvar,
 )
@@ -112,6 +113,22 @@ class TestPersistencia(unittest.TestCase):
         self.assertEqual(linhas[0], "id;data;tipo;descricao;categoria;valor")
         self.assertIn("Mercado", linhas[1])
         self.assertIn("320.50", linhas[1])
+
+
+class TestResumoDoAno(unittest.TestCase):
+    def test_resumo_do_ano_soma_meses_e_ignora_outros_anos(self):
+        lancamentos = []
+        adicionar(lancamentos, "receita", "Salário", 2500, "trabalho", "2026-11-05")
+        adicionar(lancamentos, "despesa", "Mercado", 500, "alimentacao", "2026-11-07")
+        adicionar(lancamentos, "receita", "Freela", 400, "trabalho", "2026-12-12")
+        adicionar(lancamentos, "receita", "Outro ano", 999, "trabalho", "2025-12-12")
+        resumo = resumo_do_ano(lancamentos, "2026")
+        self.assertEqual(resumo["quantidade"], 3)
+        self.assertEqual(resumo["entradas"], 2900.0)
+        self.assertEqual(resumo["saidas"], 500.0)
+        self.assertEqual(resumo["saldo"], 2400.0)
+        self.assertEqual(resumo["por_mes"]["2026-11"]["saldo"], 2000.0)
+        self.assertEqual(list(resumo["por_mes"]), ["2026-11", "2026-12"])
 
 
 class TestEditar(unittest.TestCase):

@@ -19,7 +19,7 @@ interface, persistir em arquivo e escrever testes automatizados.
 - 📋 Listar lançamentos, com filtro por mês e por tipo
 - ✏️ Editar um lançamento pelo id (só os campos que você informar)
 - 🗑️ Remover um lançamento pelo id
-- 📊 Resumo do mês: total de entradas, saídas, saldo e totais por categoria
+- 📊 Resumo do mês (entradas, saídas, saldo e por categoria) e resumo do ano com saldo por mês (`resumo --ano 2026`)
 - 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente)
 - 📤 Exportação para CSV (abre no Excel e no Google Planilhas)
 - ✅ Validações: valor maior que zero, tipo válido e data no formato correto

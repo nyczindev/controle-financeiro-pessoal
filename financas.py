@@ -165,3 +165,27 @@ def exportar_csv(lancamentos: list[Lancamento], caminho: str | Path) -> Path:
                 [item.id, item.data, item.tipo, item.descricao, item.categoria, f"{item.valor:.2f}"]
             )
     return caminho
+
+
+def resumo_do_ano(lancamentos: list[Lancamento], ano: str) -> dict:
+    """Resume um ano inteiro, com o saldo de cada mês que teve movimento."""
+    do_ano = [item for item in lancamentos if item.data.startswith(f"{ano}-")]
+    entradas = sum(item.valor for item in do_ano if item.tipo == "receita")
+    saidas = sum(item.valor for item in do_ano if item.tipo == "despesa")
+
+    por_mes: dict[str, dict[str, float]] = {}
+    for item in do_ano:
+        mes = item.data[:7]
+        totais = por_mes.setdefault(mes, {"entradas": 0.0, "saidas": 0.0, "saldo": 0.0})
+        chave = "entradas" if item.tipo == "receita" else "saidas"
+        totais[chave] = round(totais[chave] + item.valor, 2)
+        totais["saldo"] = round(totais["entradas"] - totais["saidas"], 2)
+
+    return {
+        "ano": ano,
+        "quantidade": len(do_ano),
+        "entradas": round(entradas, 2),
+        "saidas": round(saidas, 2),
+        "saldo": round(entradas - saidas, 2),
+        "por_mes": dict(sorted(por_mes.items())),
+    }

@@ -23,6 +23,7 @@ from financas import (
     exportar_csv,
     filtrar,
     remover,
+    resumo_do_ano,
     resumo_do_mes,
     salvar,
 )
@@ -74,6 +75,10 @@ def montar_parser() -> argparse.ArgumentParser:
         "--mes",
         default=date.today().strftime("%Y-%m"),
         help="mês no formato AAAA-MM (padrão: mês atual)",
+    )
+    p_resumo.add_argument(
+        "--ano",
+        help="resume o ano inteiro (AAAA) em vez de um mês, com saldo por mês",
     )
 
     p_exportar = subcomandos.add_parser("exportar", help="exporta para CSV")
@@ -139,6 +144,21 @@ def main(argv: list[str] | None = None) -> int:
             removido = remover(lancamentos, args.id)
             salvar(args.arquivo, lancamentos)
             print(f"Removido: {removido.descricao} ({formatar_reais(removido.valor)}).")
+
+        elif args.comando == "resumo" and args.ano:
+            resumo = resumo_do_ano(lancamentos, args.ano)
+            print(f"Resumo de {resumo['ano']} ({resumo['quantidade']} lançamentos)")
+            print(f"  Entradas: {formatar_reais(resumo['entradas'])}")
+            print(f"  Saídas:   {formatar_reais(resumo['saidas'])}")
+            print(f"  Saldo:    {formatar_reais(resumo['saldo'])}")
+            if resumo["por_mes"]:
+                print("  Por mês:")
+                for mes, totais in resumo["por_mes"].items():
+                    print(
+                        f"    {mes}  entrou {formatar_reais(totais['entradas'])} | "
+                        f"saiu {formatar_reais(totais['saidas'])} | "
+                        f"saldo {formatar_reais(totais['saldo'])}"
+                    )
 
         elif args.comando == "resumo":
             resumo = resumo_do_mes(lancamentos, args.mes)
