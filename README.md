@@ -1,6 +1,8 @@
-# 💰 Controle Financeiro Pessoal
+<p align="center"><img src="docs/banner.svg" alt="Controle Financeiro Pessoal" width="100%"></p>
 
-[![tests](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml)
+<p align="center">[![tests](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml) [![Release](https://img.shields.io/github/v/release/nyczindev/controle-financeiro-pessoal?label=release&color=166534)](https://github.com/nyczindev/controle-financeiro-pessoal/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Python](https://img.shields.io/badge/Python-s%C3%B3%20biblioteca%20padr%C3%A3o-22c55e.svg)](#tecnologias)</p>
+
+<p align="center">**[⬇ Baixar a release](https://github.com/nyczindev/controle-financeiro-pessoal/releases/latest)** · sem instalar nada além do Python</p>
 
 Aplicativo de linha de comando (CLI) em Python para registrar receitas e
 despesas, organizar por categorias e acompanhar o saldo do mês — sem
