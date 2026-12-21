@@ -18,6 +18,7 @@ from datetime import date
 
 from financas import (
     adicionar,
+    buscar,
     carregar,
     editar,
     exportar_csv,
@@ -81,6 +82,9 @@ def montar_parser() -> argparse.ArgumentParser:
         help="resume o ano inteiro (AAAA) em vez de um mês, com saldo por mês",
     )
 
+    p_buscar = subcomandos.add_parser("buscar", help="busca por texto na descrição/categoria")
+    p_buscar.add_argument("texto")
+
     p_exportar = subcomandos.add_parser("exportar", help="exporta para CSV")
     p_exportar.add_argument("destino", nargs="?", default="lancamentos.csv")
 
@@ -106,6 +110,18 @@ def main(argv: list[str] | None = None) -> int:
                 f"Adicionado [{novo.id}] {novo.tipo}: {novo.descricao} "
                 f"({formatar_reais(novo.valor)}) em {novo.data}."
             )
+
+        elif args.comando == "buscar":
+            itens = buscar(lancamentos, args.texto)
+            if not itens:
+                print("Nenhum lançamento encontrado.")
+                return 0
+            for item in itens:
+                sinal = "+" if item.tipo == "receita" else "-"
+                print(
+                    f"{item.data}  [{item.id}]  {sinal} {formatar_reais(item.valor):>12}  "
+                    f"{item.categoria:<15} {item.descricao}"
+                )
 
         elif args.comando == "listar":
             itens = filtrar(lancamentos, mes=args.mes, tipo=args.tipo)

@@ -189,3 +189,14 @@ def resumo_do_ano(lancamentos: list[Lancamento], ano: str) -> dict:
         "saldo": round(entradas - saidas, 2),
         "por_mes": dict(sorted(por_mes.items())),
     }
+
+
+def buscar(lancamentos: list[Lancamento], texto: str) -> list[Lancamento]:
+    """Busca por texto na descrição ou categoria (sem diferenciar maiúsculas)."""
+    termo = texto.strip().lower()
+    if not termo:
+        return []
+    return sorted(
+        [i for i in lancamentos if termo in i.descricao.lower() or termo in i.categoria.lower()],
+        key=lambda i: i.data,
+    )

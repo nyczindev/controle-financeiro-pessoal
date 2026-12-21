@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from financas import (  # noqa: E402
     adicionar,
+    buscar,
     carregar,
     editar,
     exportar_csv,
@@ -153,3 +154,13 @@ class TestEditar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBuscar(unittest.TestCase):
+    def test_busca_descricao_e_categoria_sem_caixa(self):
+        itens = []
+        adicionar(itens, "despesa", "Mercado da semana", 100, "alimentacao", "2026-12-01")
+        adicionar(itens, "receita", "Salário", 2000, "trabalho", "2026-12-05")
+        self.assertEqual(len(buscar(itens, "mercado")), 1)
+        self.assertEqual(len(buscar(itens, "TRABALHO")), 1)
+        self.assertEqual(buscar(itens, "  "), [])
