@@ -83,8 +83,10 @@ Resumo de 2026-12 (3 lançamentos)
 python -m unittest discover -s tests -v
 ```
 
-Os testes cobrem a lógica principal: adicionar/remover, validações,
-resumo do mês, filtro por tipo, salvar/carregar JSON e exportar CSV.
+São 20 testes cobrindo a lógica principal: adicionar/remover/editar
+(inclusive que uma edição inválida não altera o lançamento original),
+validações, resumo do mês e do ano, filtro, busca, ranking de maiores
+despesas, salvar/carregar JSON e exportar CSV.
 
 ## Estrutura do projeto
 

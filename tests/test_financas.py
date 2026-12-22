@@ -148,6 +148,18 @@ class TestEditar(unittest.TestCase):
         with self.assertRaises(ValueError):
             editar(lancamentos, novo.id, valor=0)
 
+    def test_edicao_invalida_nao_altera_o_original(self):
+        # Regressão: editar alterava o objeto antes de validar, então uma
+        # edição rejeitada deixava o lançamento corrompido na lista.
+        lancamentos = []
+        novo = adicionar(lancamentos, "despesa", "Mercado", 320.50, "alimentacao", "2026-12-07")
+        with self.assertRaises(ValueError):
+            editar(lancamentos, novo.id, descricao="Novo nome", valor=0)
+        self.assertEqual(lancamentos[0].descricao, "Mercado")
+        self.assertEqual(lancamentos[0].valor, 320.50)
+        self.assertEqual(lancamentos[0].categoria, "alimentacao")
+        self.assertEqual(lancamentos[0].data, "2026-12-07")
+
     def test_editar_id_inexistente(self):
         with self.assertRaises(ValueError):
             editar([], "nao-existe", valor=10)

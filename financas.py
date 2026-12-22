@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 import json
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -102,18 +102,26 @@ def editar(
     categoria: str | None = None,
     data_lancamento: str | None = None,
 ) -> Lancamento:
-    """Edita só os campos informados de um lançamento e valida o resultado."""
+    """Edita só os campos informados de um lançamento e valida o resultado.
+
+    A edição é aplicada numa cópia e só entra na lista se validar: uma
+    edição inválida (ex.: valor zero) levanta ValueError sem corromper o
+    lançamento original, que continua como estava.
+    """
     for lancamento in lancamentos:
         if lancamento.id == lancamento_id:
-            if descricao is not None:
-                lancamento.descricao = descricao.strip()
-            if valor is not None:
-                lancamento.valor = round(float(valor), 2)
-            if categoria is not None:
-                lancamento.categoria = categoria.strip().lower()
-            if data_lancamento is not None:
-                lancamento.data = data_lancamento
-            lancamento.validar()
+            editado = replace(
+                lancamento,
+                descricao=descricao.strip() if descricao is not None else lancamento.descricao,
+                valor=round(float(valor), 2) if valor is not None else lancamento.valor,
+                categoria=categoria.strip().lower() if categoria is not None else lancamento.categoria,
+                data=data_lancamento if data_lancamento is not None else lancamento.data,
+            )
+            editado.validar()  # se falhar, o original fica intacto
+            lancamento.descricao = editado.descricao
+            lancamento.valor = editado.valor
+            lancamento.categoria = editado.categoria
+            lancamento.data = editado.data
             return lancamento
     raise ValueError(f"Nenhum lançamento encontrado com o id '{lancamento_id}'.")
 
