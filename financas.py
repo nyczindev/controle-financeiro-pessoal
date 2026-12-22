@@ -200,3 +200,9 @@ def buscar(lancamentos: list[Lancamento], texto: str) -> list[Lancamento]:
         [i for i in lancamentos if termo in i.descricao.lower() or termo in i.categoria.lower()],
         key=lambda i: i.data,
     )
+
+
+def maiores_despesas(lancamentos: list[Lancamento], mes: str | None = None, limite: int = 5) -> list[Lancamento]:
+    """Retorna as maiores despesas (opcionalmente de um mês), da maior para a menor."""
+    despesas = [i for i in lancamentos if i.tipo == "despesa" and (not mes or i.data.startswith(mes))]
+    return sorted(despesas, key=lambda i: i.valor, reverse=True)[:limite]

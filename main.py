@@ -23,6 +23,7 @@ from financas import (
     editar,
     exportar_csv,
     filtrar,
+    maiores_despesas,
     remover,
     resumo_do_ano,
     resumo_do_mes,
@@ -85,6 +86,10 @@ def montar_parser() -> argparse.ArgumentParser:
     p_buscar = subcomandos.add_parser("buscar", help="busca por texto na descrição/categoria")
     p_buscar.add_argument("texto")
 
+    p_top = subcomandos.add_parser("top", help="maiores despesas do mês")
+    p_top.add_argument("--mes", default=date.today().strftime("%Y-%m"))
+    p_top.add_argument("--limite", type=int, default=5)
+
     p_exportar = subcomandos.add_parser("exportar", help="exporta para CSV")
     p_exportar.add_argument("destino", nargs="?", default="lancamentos.csv")
 
@@ -122,6 +127,15 @@ def main(argv: list[str] | None = None) -> int:
                     f"{item.data}  [{item.id}]  {sinal} {formatar_reais(item.valor):>12}  "
                     f"{item.categoria:<15} {item.descricao}"
                 )
+
+        elif args.comando == "top":
+            itens = maiores_despesas(lancamentos, mes=args.mes, limite=args.limite)
+            if not itens:
+                print("Nenhuma despesa nesse mês.")
+                return 0
+            print(f"Maiores despesas de {args.mes}:")
+            for posicao, item in enumerate(itens, 1):
+                print(f"  {posicao}. {formatar_reais(item.valor):>12}  {item.categoria:<15} {item.descricao} ({item.data})")
 
         elif args.comando == "listar":
             itens = filtrar(lancamentos, mes=args.mes, tipo=args.tipo)

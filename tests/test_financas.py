@@ -18,6 +18,7 @@ from financas import (  # noqa: E402
     editar,
     exportar_csv,
     filtrar,
+    maiores_despesas,
     remover,
     resumo_do_ano,
     resumo_do_mes,
@@ -150,6 +151,16 @@ class TestEditar(unittest.TestCase):
     def test_editar_id_inexistente(self):
         with self.assertRaises(ValueError):
             editar([], "nao-existe", valor=10)
+
+
+class TestMaioresDespesas(unittest.TestCase):
+    def test_ordena_e_limita(self):
+        itens = []
+        adicionar(itens, "despesa", "Mercado", 300, "alimentacao", "2026-12-01")
+        adicionar(itens, "despesa", "Aluguel", 1200, "moradia", "2026-12-05")
+        adicionar(itens, "receita", "Salário", 3000, "trabalho", "2026-12-05")
+        top = maiores_despesas(itens, mes="2026-12", limite=1)
+        self.assertEqual([i.descricao for i in top], ["Aluguel"])
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ interface, persistir em arquivo e escrever testes automatizados.
 ## Funcionalidades
 
 - ➕ Adicionar receitas e despesas (com descrição, valor, categoria e data)
+- 🏆 Comando `top`: maiores despesas do mês, em ranking
 - 📋 Listar lançamentos, com filtro por mês e por tipo
 - ✏️ Editar um lançamento pelo id (só os campos que você informar)
 - 🗑️ Remover um lançamento pelo id
@@ -120,3 +121,8 @@ reaproveitá-la numa interface gráfica ou web.
 Próximos passos que quero explorar: limite de gasto por categoria com
 alerta, gráfico simples do mês e uma versão web reaproveitando
 `financas.py`.
+
+## Changelog
+
+- **v1.1.0** (21/12/2026) — 🏆 Comando `top`: maiores despesas do mês, em ranking
+- **v1.0.0** (21/12/2026) — primeira versão pública, com release para download.
