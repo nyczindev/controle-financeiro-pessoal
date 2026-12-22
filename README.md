@@ -26,7 +26,11 @@ interface, persistir em arquivo e escrever testes automatizados.
 - 🔎 Busca por texto na descrição ou categoria (`buscar mercado`)
 - 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente)
 - 📤 Exportação para CSV (abre no Excel e no Google Planilhas)
-- ✅ Validações: valor maior que zero, tipo válido e data no formato correto
+- ✅ Validações: valor finito maior que zero (`nan`/`inf` são rejeitados),
+  tipo válido, data no formato correto e `dados.json` corrompido gera erro
+  amigável sem sobrescrever o arquivo
+- 🇧🇷 Valor com vírgula decimal brasileira: `320,50` (e `1.234,56`) funciona,
+  igual ao formato com ponto
 
 ## Tecnologias
 
@@ -45,7 +49,7 @@ cd controle-financeiro-pessoal
 
 # 2. Adicione alguns lançamentos
 python main.py adicionar receita "Salário" 2500 trabalho
-python main.py adicionar despesa "Mercado" 320.50 alimentacao
+python main.py adicionar despesa "Mercado" 320,50 alimentacao
 python main.py adicionar despesa "Conta de luz" 150 moradia --data 2026-12-10
 
 # 3. Veja a lista e o resumo do mês
@@ -83,10 +87,12 @@ Resumo de 2026-12 (3 lançamentos)
 python -m unittest discover -s tests -v
 ```
 
-São 20 testes cobrindo a lógica principal: adicionar/remover/editar
+São 30 testes cobrindo a lógica principal: adicionar/remover/editar
 (inclusive que uma edição inválida não altera o lançamento original),
-validações, resumo do mês e do ano, filtro, busca, ranking de maiores
-despesas, salvar/carregar JSON e exportar CSV.
+validações (incluindo rejeitar `nan`/`inf` sem gravar nada e arquivo de
+dados corrompido com erro amigável, sem sobrescrever o original), valor
+com vírgula decimal, resumo do mês e do ano, filtro, busca, ranking de
+maiores despesas, salvar/carregar JSON e exportar CSV.
 
 ## Estrutura do projeto
 
@@ -126,5 +132,8 @@ alerta, gráfico simples do mês e uma versão web reaproveitando
 
 ## Changelog
 
+- **Não lançado** — 🛡️ Rejeita `nan`/`inf` como valor, valida o
+  `dados.json` ao carregar (erro amigável, sem traceback e sem sobrescrever
+  o arquivo) e aceita vírgula decimal brasileira (`320,50`)
 - **v1.1.0** (21/12/2026) — 🏆 Comando `top`: maiores despesas do mês, em ranking
 - **v1.0.0** (21/12/2026) — primeira versão pública, com release para download.

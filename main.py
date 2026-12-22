@@ -2,7 +2,7 @@
 
 Exemplos:
     python main.py adicionar receita "Salário" 2500 trabalho
-    python main.py adicionar despesa "Mercado" 320.50 alimentacao --data 2026-12-05
+    python main.py adicionar despesa "Mercado" 320,50 alimentacao --data 2026-12-05
     python main.py listar --mes 2026-12
     python main.py resumo --mes 2026-12
     python main.py editar a1b2c3d4 --valor 299.90
@@ -20,6 +20,7 @@ from financas import (
     adicionar,
     buscar,
     carregar,
+    converter_valor,
     editar,
     exportar_csv,
     filtrar,
@@ -31,6 +32,15 @@ from financas import (
 )
 
 ARQUIVO_PADRAO = "dados.json"
+
+
+def valor_cli(texto: str) -> float:
+    """Tipo do argparse para valores: aceita 320,50 e rejeita nan/inf
+    mostrando a mensagem de erro de verdade, não um genérico do argparse."""
+    try:
+        return converter_valor(texto)
+    except ValueError as erro:
+        raise argparse.ArgumentTypeError(str(erro)) from None
 
 
 def formatar_reais(valor: float) -> str:
@@ -54,7 +64,9 @@ def montar_parser() -> argparse.ArgumentParser:
     p_adicionar = subcomandos.add_parser("adicionar", help="adiciona receita ou despesa")
     p_adicionar.add_argument("tipo", choices=["receita", "despesa"])
     p_adicionar.add_argument("descricao")
-    p_adicionar.add_argument("valor", type=float)
+    p_adicionar.add_argument(
+        "valor", type=valor_cli, help="valor, ex.: 320.50 ou 320,50"
+    )
     p_adicionar.add_argument("categoria")
     p_adicionar.add_argument("--data", help="data no formato AAAA-MM-DD (padrão: hoje)")
 
@@ -65,7 +77,7 @@ def montar_parser() -> argparse.ArgumentParser:
     p_editar = subcomandos.add_parser("editar", help="edita um lançamento pelo id")
     p_editar.add_argument("id")
     p_editar.add_argument("--descricao")
-    p_editar.add_argument("--valor", type=float)
+    p_editar.add_argument("--valor", type=valor_cli, help="novo valor, ex.: 299,90")
     p_editar.add_argument("--categoria")
     p_editar.add_argument("--data", help="nova data no formato AAAA-MM-DD")
 
@@ -98,9 +110,11 @@ def montar_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = montar_parser().parse_args(argv)
-    lancamentos = carregar(args.arquivo)
 
     try:
+        # Dentro do try: dados.json corrompido vira erro amigável (exit 1,
+        # sem traceback) e o arquivo original não é sobrescrito.
+        lancamentos = carregar(args.arquivo)
         if args.comando == "adicionar":
             novo = adicionar(
                 lancamentos,
@@ -209,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
             destino = exportar_csv(lancamentos, args.destino)
             print(f"Exportado para {destino} ({len(lancamentos)} lançamentos).")
 
-    except ValueError as erro:
+    except (ValueError, OSError) as erro:
         print(f"Erro: {erro}", file=sys.stderr)
         return 1
 

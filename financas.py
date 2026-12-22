@@ -9,12 +9,43 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import uuid
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 
 TIPOS_VALIDOS = ("receita", "despesa")
+CAMPOS_LANCAMENTO = {"id", "tipo", "descricao", "valor", "categoria", "data"}
+
+
+def converter_valor(valor: float | int | str) -> float:
+    """Converte um valor digitado para float, aceitando vírgula decimal.
+
+    Aceita 320.50, 320,50 e 1.234,56 (ponto de milhar + vírgula decimal,
+    como se escreve no Brasil). Rejeita texto inválido e valores não
+    finitos (nan/inf), que envenenariam o JSON e os resumos.
+    """
+    if isinstance(valor, bool):
+        raise ValueError(f"Valor inválido: {valor!r}. Use um número como 320.50 ou 320,50.")
+    if isinstance(valor, str):
+        texto = valor.strip()
+        if "," in texto and "." in texto:
+            texto = texto.replace(".", "").replace(",", ".")
+        elif "," in texto:
+            texto = texto.replace(",", ".")
+        try:
+            valor = float(texto)
+        except ValueError:
+            raise ValueError(
+                f"Valor inválido: {valor!r}. Use um número como 320.50 ou 320,50."
+            ) from None
+    if not isinstance(valor, (int, float)) or not math.isfinite(valor):
+        raise ValueError(
+            f"Valor inválido: {valor!r}. O valor precisa ser um número finito "
+            "(nan e inf não são aceitos)."
+        )
+    return float(valor)
 
 
 @dataclass
@@ -30,36 +61,107 @@ class Lancamento:
 
     def validar(self) -> None:
         """Levanta ValueError se algum campo estiver inválido."""
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ValueError(f"Id inválido: {self.id!r}.")
         if self.tipo not in TIPOS_VALIDOS:
             raise ValueError(f"Tipo inválido: {self.tipo!r}. Use 'receita' ou 'despesa'.")
-        if not self.descricao.strip():
+        if not isinstance(self.descricao, str) or not self.descricao.strip():
             raise ValueError("A descrição não pode ficar vazia.")
+        # NaN passaria em "valor <= 0" (comparação com NaN é sempre falsa)
+        # e seria gravado como NaN no JSON, que nem é JSON válido.
+        if isinstance(self.valor, bool) or not isinstance(self.valor, (int, float)):
+            raise ValueError(f"Valor inválido: {self.valor!r}. Precisa ser um número.")
+        if not math.isfinite(self.valor):
+            raise ValueError("Valor inválido: nan e inf não são aceitos.")
         if self.valor <= 0:
             raise ValueError("O valor precisa ser maior que zero.")
-        if not self.categoria.strip():
+        if not isinstance(self.categoria, str) or not self.categoria.strip():
             raise ValueError("A categoria não pode ficar vazia.")
+        if not isinstance(self.data, str):
+            raise ValueError(f"Data inválida: {self.data!r}. Use AAAA-MM-DD.")
         # fromisoformat levanta ValueError se a data não for AAAA-MM-DD válida
         date.fromisoformat(self.data)
 
 
 def carregar(caminho: str | Path) -> list[Lancamento]:
-    """Lê os lançamentos do arquivo JSON. Se não existir, retorna lista vazia."""
+    """Lê os lançamentos do arquivo JSON. Se não existir, retorna lista vazia.
+
+    Arquivo corrompido ou com lançamentos inválidos levanta ValueError com
+    mensagem amigável (sem traceback para o usuário) e o arquivo não é
+    tocado: quem chama decide o que fazer, sem perder os dados originais.
+    """
     caminho = Path(caminho)
     if not caminho.exists():
         return []
-    dados = json.loads(caminho.read_text(encoding="utf-8"))
-    return [Lancamento(**item) for item in dados]
+
+    def _invalido(detalhe: str) -> ValueError:
+        return ValueError(
+            f"Arquivo de dados inválido ({caminho}): {detalhe} "
+            "Corrija ou apague o arquivo; nada foi alterado."
+        )
+
+    try:
+        texto = caminho.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as erro:
+        raise _invalido(f"não foi possível ler o arquivo ({erro}).") from None
+    def _rejeitar_constante(constante: str) -> None:
+        # parse_constant é chamado para NaN/Infinity/-Infinity, que o json
+        # do Python aceita por padrão mas não fazem parte do JSON válido.
+        raise ValueError(f"valor não finito {constante!r} no arquivo")
+
+    try:
+        dados = json.loads(texto, parse_constant=_rejeitar_constante)
+    except json.JSONDecodeError as erro:
+        raise _invalido(
+            f"JSON corrompido ({erro.msg}, linha {erro.lineno}, coluna {erro.colno})."
+        ) from None
+    except ValueError as erro:
+        raise _invalido(f"{erro}.") from None
+
+    if not isinstance(dados, list):
+        raise _invalido("o conteúdo precisa ser uma lista de lançamentos.")
+
+    lancamentos = []
+    for posicao, item in enumerate(dados, 1):
+        if not isinstance(item, dict):
+            raise _invalido(f"o lançamento {posicao} não é um objeto JSON.")
+        campos = set(item)
+        if campos != CAMPOS_LANCAMENTO:
+            faltando = sorted(CAMPOS_LANCAMENTO - campos)
+            extras = sorted(campos - CAMPOS_LANCAMENTO)
+            detalhes = []
+            if faltando:
+                detalhes.append(f"faltam os campos {', '.join(faltando)}")
+            if extras:
+                detalhes.append(f"campos desconhecidos: {', '.join(extras)}")
+            raise _invalido(f"lançamento {posicao}: {'; '.join(detalhes)}.")
+        lancamento = Lancamento(**item)
+        try:
+            lancamento.validar()
+        except ValueError as erro:
+            raise _invalido(f"lançamento {posicao} inválido: {erro}") from None
+        lancamento.valor = float(lancamento.valor)
+        lancamentos.append(lancamento)
+    return lancamentos
 
 
 def salvar(caminho: str | Path, lancamentos: list[Lancamento]) -> None:
-    """Grava todos os lançamentos no arquivo JSON."""
-    caminho = Path(caminho)
-    caminho.parent.mkdir(parents=True, exist_ok=True)
+    """Grava todos os lançamentos no arquivo JSON.
+
+    Valida tudo antes de escrever e usa allow_nan=False: se algum valor
+    for inválido (ex.: nan/inf), levanta ValueError sem gravar nada e sem
+    sobrescrever o arquivo que já existia.
+    """
+    for lancamento in lancamentos:
+        lancamento.validar()
     conteudo = json.dumps(
         [asdict(lancamento) for lancamento in lancamentos],
         ensure_ascii=False,
         indent=2,
+        allow_nan=False,
     )
+    caminho = Path(caminho)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
     caminho.write_text(conteudo + "\n", encoding="utf-8")
 
 
@@ -67,7 +169,7 @@ def adicionar(
     lancamentos: list[Lancamento],
     tipo: str,
     descricao: str,
-    valor: float,
+    valor: float | str,
     categoria: str,
     data_lancamento: str | None = None,
 ) -> Lancamento:
@@ -76,7 +178,7 @@ def adicionar(
         id=uuid.uuid4().hex[:8],  # id curto, fácil de digitar para remover
         tipo=tipo.strip().lower(),
         descricao=descricao.strip(),
-        valor=round(float(valor), 2),
+        valor=round(converter_valor(valor), 2),
         categoria=categoria.strip().lower(),
         data=data_lancamento or date.today().isoformat(),
     )
@@ -98,7 +200,7 @@ def editar(
     lancamento_id: str,
     *,
     descricao: str | None = None,
-    valor: float | None = None,
+    valor: float | str | None = None,
     categoria: str | None = None,
     data_lancamento: str | None = None,
 ) -> Lancamento:
@@ -113,7 +215,7 @@ def editar(
             editado = replace(
                 lancamento,
                 descricao=descricao.strip() if descricao is not None else lancamento.descricao,
-                valor=round(float(valor), 2) if valor is not None else lancamento.valor,
+                valor=round(converter_valor(valor), 2) if valor is not None else lancamento.valor,
                 categoria=categoria.strip().lower() if categoria is not None else lancamento.categoria,
                 data=data_lancamento if data_lancamento is not None else lancamento.data,
             )

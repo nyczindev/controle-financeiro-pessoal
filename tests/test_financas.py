@@ -4,6 +4,10 @@ Rodar a partir da raiz do projeto:
     python -m unittest discover -s tests -v
 """
 
+import contextlib
+import io
+import json
+import math
 import sys
 import tempfile
 import unittest
@@ -11,10 +15,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import main as cli  # noqa: E402
 from financas import (  # noqa: E402
+    Lancamento,
     adicionar,
     buscar,
     carregar,
+    converter_valor,
     editar,
     exportar_csv,
     filtrar,
@@ -175,9 +182,6 @@ class TestMaioresDespesas(unittest.TestCase):
         self.assertEqual([i.descricao for i in top], ["Aluguel"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestBuscar(unittest.TestCase):
     def test_busca_descricao_e_categoria_sem_caixa(self):
@@ -187,3 +191,142 @@ class TestBuscar(unittest.TestCase):
         self.assertEqual(len(buscar(itens, "mercado")), 1)
         self.assertEqual(len(buscar(itens, "TRABALHO")), 1)
         self.assertEqual(buscar(itens, "  "), [])
+
+
+class TestValorNaoFinito(unittest.TestCase):
+    def test_adicionar_nan_e_inf_e_rejeitado_sem_entrar_na_lista(self):
+        # Regressão: NaN passava em "valor <= 0" e era gravado no JSON.
+        for valor in (math.nan, math.inf, -math.inf, "nan", "inf"):
+            with self.subTest(valor=valor):
+                lancamentos = []
+                with self.assertRaises(ValueError):
+                    adicionar(lancamentos, "despesa", "Teste", valor, "geral")
+                self.assertEqual(lancamentos, [])
+
+    def test_editar_para_nan_e_inf_e_rejeitado_e_original_fica_intacto(self):
+        lancamentos = []
+        novo = adicionar(lancamentos, "despesa", "Mercado", 320.50, "alimentacao", "2026-12-07")
+        for valor in (math.nan, math.inf):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ValueError):
+                    editar(lancamentos, novo.id, valor=valor)
+                self.assertEqual(lancamentos[0].valor, 320.50)
+
+    def test_salvar_com_nan_nao_grava_nem_sobrescreve(self):
+        invalido = Lancamento(
+            id="abc12345", tipo="despesa", descricao="Teste",
+            valor=math.nan, categoria="geral", data="2026-12-07",
+        )
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "dados.json"
+            with self.assertRaises(ValueError):
+                salvar(caminho, [invalido])
+            self.assertFalse(caminho.exists())  # nada gravado
+            caminho.write_text('[{"original": true}]\n', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                salvar(caminho, [invalido])
+            # O arquivo que já existia continua exatamente como estava:
+            self.assertEqual(caminho.read_text(encoding="utf-8"), '[{"original": true}]\n')
+
+    def test_cli_adicionar_nan_e_inf_rejeita_sem_gravar(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = str(Path(pasta) / "dados.json")
+            for valor in ("nan", "inf", "-inf"):
+                with self.subTest(valor=valor):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit) as ctx:
+                            cli.main(["--arquivo", arquivo, "adicionar",
+                                      "despesa", "Teste", valor, "geral"])
+                    self.assertNotEqual(ctx.exception.code, 0)
+                    self.assertFalse(Path(arquivo).exists())
+
+
+class TestArquivoCorrompido(unittest.TestCase):
+    def _carregar_texto(self, texto):
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "dados.json"
+            caminho.write_text(texto, encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx:
+                carregar(caminho)
+            # O arquivo corrompido nunca é sobrescrito pela leitura:
+            self.assertEqual(caminho.read_text(encoding="utf-8"), texto)
+            return str(ctx.exception)
+
+    def test_json_quebrado_erro_amigavel(self):
+        mensagem = self._carregar_texto('{"quebrado":')
+        self.assertIn("Arquivo de dados inválido", mensagem)
+        self.assertIn("JSON corrompido", mensagem)
+
+    def test_formatos_invalidos_sao_rejeitados(self):
+        valido = {
+            "id": "abc12345", "tipo": "despesa", "descricao": "Mercado",
+            "valor": 10, "categoria": "alimentacao", "data": "2026-12-07",
+        }
+        casos = {
+            "nao_e_lista": json.dumps(valido),
+            "item_nao_e_objeto": json.dumps(["oi"]),
+            "faltando_campo": json.dumps([{k: v for k, v in valido.items() if k != "valor"}]),
+            "campo_extra": json.dumps([{**valido, "extra": 1}]),
+            "tipo_desconhecido": json.dumps([{**valido, "tipo": "outro"}]),
+            "valor_texto": json.dumps([{**valido, "valor": "10"}]),
+            "valor_negativo": json.dumps([{**valido, "valor": -5}]),
+            "data_invalida": json.dumps([{**valido, "data": "07/12/2026"}]),
+        }
+        for nome, texto in casos.items():
+            with self.subTest(caso=nome):
+                self.assertIn("Arquivo de dados inválido", self._carregar_texto(texto))
+
+    def test_nan_literal_no_arquivo_e_rejeitado(self):
+        texto = ('[{"id": "abc12345", "tipo": "despesa", "descricao": "Teste",'
+                 ' "valor": NaN, "categoria": "geral", "data": "2026-12-07"}]')
+        self.assertIn("não finito", self._carregar_texto(texto))
+
+    def test_cli_arquivo_corrompido_exit_1_sem_traceback_e_sem_sobrescrever(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "dados.json"
+            arquivo.write_text('{"quebrado":', encoding="utf-8")
+            erro = io.StringIO()
+            with contextlib.redirect_stderr(erro):
+                codigo = cli.main(["--arquivo", str(arquivo), "listar"])
+            self.assertEqual(codigo, 1)
+            self.assertIn("Arquivo de dados inválido", erro.getvalue())
+            self.assertNotIn("Traceback", erro.getvalue())
+            self.assertEqual(arquivo.read_text(encoding="utf-8"), '{"quebrado":')
+            # Nem um comando que gravaria sobrescreve o arquivo corrompido:
+            with contextlib.redirect_stderr(io.StringIO()):
+                codigo = cli.main(["--arquivo", str(arquivo), "adicionar",
+                                   "receita", "Salário", "2500", "trabalho"])
+            self.assertEqual(codigo, 1)
+            self.assertEqual(arquivo.read_text(encoding="utf-8"), '{"quebrado":')
+
+
+class TestVirgulaDecimal(unittest.TestCase):
+    def test_converter_valor_aceita_virgula_e_ponto(self):
+        self.assertEqual(converter_valor("320,50"), 320.50)
+        self.assertEqual(converter_valor("320.50"), 320.50)
+        self.assertEqual(converter_valor("1.234,56"), 1234.56)
+        self.assertEqual(converter_valor(" 150 "), 150.0)
+        for invalido in ("abc", "", "1,2,3", "nan", "inf"):
+            with self.subTest(valor=invalido):
+                with self.assertRaises(ValueError):
+                    converter_valor(invalido)
+
+    def test_cli_adicionar_e_editar_com_virgula(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = str(Path(pasta) / "dados.json")
+            with contextlib.redirect_stdout(io.StringIO()):
+                codigo = cli.main(["--arquivo", arquivo, "adicionar", "despesa",
+                                   "Mercado", "320,50", "alimentacao",
+                                   "--data", "2026-12-07"])
+            self.assertEqual(codigo, 0)
+            lancamentos = carregar(arquivo)
+            self.assertEqual(lancamentos[0].valor, 320.50)
+            with contextlib.redirect_stdout(io.StringIO()):
+                codigo = cli.main(["--arquivo", arquivo, "editar",
+                                   lancamentos[0].id, "--valor", "299,90"])
+            self.assertEqual(codigo, 0)
+            self.assertEqual(carregar(arquivo)[0].valor, 299.90)
+
+
+if __name__ == "__main__":
+    unittest.main()
