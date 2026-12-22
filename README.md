@@ -23,12 +23,16 @@ interface, persistir em arquivo e escrever testes automatizados.
 - ✏️ Editar um lançamento pelo id (só os campos que você informar)
 - 🗑️ Remover um lançamento pelo id
 - 📊 Resumo do mês (entradas, saídas, saldo e por categoria) e resumo do ano com saldo por mês (`resumo --ano 2026`)
-- 🔎 Busca por texto na descrição ou categoria (`buscar mercado`)
-- 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente)
-- 📤 Exportação para CSV (abre no Excel e no Google Planilhas)
+- 🔎 Busca por texto na descrição ou categoria (`buscar mercado`), sem
+  diferenciar maiúsculas nem acento (`alimentacao` acha `alimentação`)
+- 💾 Persistência em arquivo JSON (`dados.json`, criado automaticamente),
+  com gravação atômica: uma queda no meio da escrita não corrompe os dados
+- 📤 Exportação para CSV (abre no Excel e no Google Planilhas), com célula
+  começando em `=`/`+`/`-`/`@` neutralizada para não virar fórmula
 - ✅ Validações: valor finito maior que zero (`nan`/`inf` são rejeitados),
-  tipo válido, data no formato correto e `dados.json` corrompido gera erro
-  amigável sem sobrescrever o arquivo
+  tipo válido, data no formato correto, `--mes`/`--ano`/`--limite`
+  conferidos com erro claro e `dados.json` corrompido gera erro amigável
+  sem sobrescrever o arquivo
 - 🇧🇷 Valor com vírgula decimal brasileira: `320,50` (e `1.234,56`) funciona,
   igual ao formato com ponto
 
@@ -52,21 +56,30 @@ python main.py adicionar receita "Salário" 2500 trabalho
 python main.py adicionar despesa "Mercado" 320,50 alimentacao
 python main.py adicionar despesa "Conta de luz" 150 moradia --data 2026-12-10
 
-# 3. Veja a lista e o resumo do mês
+# 3. Veja a lista e o resumo do mês (ou do ano inteiro)
 python main.py listar
 python main.py resumo
+python main.py resumo --ano 2026
 
-# 4. Corrija um valor ou remova um lançamento pelo id mostrado na lista
+# 4. Busque um lançamento ou veja as maiores despesas do mês
+python main.py buscar mercado
+python main.py top --limite 5
+
+# 5. Corrija um valor ou remova um lançamento pelo id mostrado na lista
 python main.py editar a1b2c3d4 --valor 299.90
 python main.py remover a1b2c3d4
 
-# 5. Exporte para CSV
+# 6. Exporte para CSV
 python main.py exportar lancamentos.csv
 ```
 
 > No Windows, se o comando `python` não funcionar, tente `py main.py ...`.
 > Para filtrar outro mês: `python main.py listar --mes 2026-11` e
 > `python main.py resumo --mes 2026-11`.
+>
+> Para usar outro arquivo de dados, o `--arquivo` vai **antes** do comando:
+> `python main.py --arquivo outro.json listar` (depois do comando ele não
+> é reconhecido).
 
 ### Exemplo de saída do resumo
 
@@ -87,12 +100,14 @@ Resumo de 2026-12 (3 lançamentos)
 python -m unittest discover -s tests -v
 ```
 
-São 30 testes cobrindo a lógica principal: adicionar/remover/editar
+São 38 testes cobrindo a lógica principal: adicionar/remover/editar
 (inclusive que uma edição inválida não altera o lançamento original),
-validações (incluindo rejeitar `nan`/`inf` sem gravar nada e arquivo de
-dados corrompido com erro amigável, sem sobrescrever o original), valor
-com vírgula decimal, resumo do mês e do ano, filtro, busca, ranking de
-maiores despesas, salvar/carregar JSON e exportar CSV.
+validações (incluindo rejeitar `nan`/`inf` sem gravar nada, arquivo de
+dados corrompido com erro amigável sem sobrescrever o original e
+`--mes`/`--ano`/`--limite` inválidos), valor com vírgula decimal, resumo
+do mês e do ano, filtro, busca sem acento, ranking de maiores despesas,
+salvar/carregar JSON com gravação atômica e exportar CSV sem célula
+virar fórmula.
 
 ## Estrutura do projeto
 
@@ -102,8 +117,10 @@ controle-financeiro-pessoal/
 ├── financas.py           # lógica: lançamentos, resumo, JSON e CSV
 ├── tests/
 │   └── test_financas.py  # testes automatizados (unittest)
+├── docs/                 # banner e imagem de compartilhamento do repo
 ├── .gitignore            # ignora dados.json e CSVs gerados
-├── .github/workflows/    # CI: roda os testes a cada push (GitHub Actions)
+├── .github/              # CI (workflows/) e template de pull request
+├── CONTRIBUTING.md       # como contribuir
 ├── LICENSE               # licença MIT
 └── README.md
 ```
@@ -134,6 +151,8 @@ alerta, gráfico simples do mês e uma versão web reaproveitando
 
 - **Não lançado** — 🛡️ Rejeita `nan`/`inf` como valor, valida o
   `dados.json` ao carregar (erro amigável, sem traceback e sem sobrescrever
-  o arquivo) e aceita vírgula decimal brasileira (`320,50`)
+  o arquivo), aceita vírgula decimal brasileira (`320,50`), valida
+  `--mes`/`--ano`/`--limite`, grava o JSON de forma atômica, busca sem
+  acento e neutraliza célula de CSV que viraria fórmula
 - **v1.1.0** (21/12/2026) — 🏆 Comando `top`: maiores despesas do mês, em ranking
 - **v1.0.0** (21/12/2026) — primeira versão pública, com release para download.

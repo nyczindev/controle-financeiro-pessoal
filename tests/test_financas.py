@@ -5,6 +5,7 @@ Rodar a partir da raiz do projeto:
 """
 
 import contextlib
+import csv
 import io
 import json
 import math
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -326,6 +328,118 @@ class TestVirgulaDecimal(unittest.TestCase):
                                    lancamentos[0].id, "--valor", "299,90"])
             self.assertEqual(codigo, 0)
             self.assertEqual(carregar(arquivo)[0].valor, 299.90)
+
+
+class TestValidacaoMesAnoLimite(unittest.TestCase):
+    def setUp(self):
+        self.lancamentos = []
+        adicionar(self.lancamentos, "despesa", "Mercado", 300, "alimentacao", "2026-12-01")
+        adicionar(self.lancamentos, "despesa", "Aluguel", 1200, "moradia", "2026-10-05")
+
+    def test_mes_invalido_e_rejeitado(self):
+        # Regressão: "--mes 2026-1" pegava out/nov/dez juntos e
+        # "--mes 2026-13"/"lixo" retornavam vazio em silêncio (exit 0).
+        for mes in ("2026-1", "2026-13", "2026-00", "0000-12", "2026/12", "lixo", ""):
+            with self.subTest(mes=mes):
+                with self.assertRaises(ValueError):
+                    filtrar(self.lancamentos, mes=mes)
+                with self.assertRaises(ValueError):
+                    resumo_do_mes(self.lancamentos, mes)
+                with self.assertRaises(ValueError):
+                    maiores_despesas(self.lancamentos, mes=mes)
+        # Mês válido continua filtrando só aquele mês:
+        self.assertEqual(len(filtrar(self.lancamentos, mes="2026-12")), 1)
+
+    def test_ano_invalido_e_rejeitado(self):
+        for ano in ("202", "20261", "0000", "lixo", ""):
+            with self.subTest(ano=ano):
+                with self.assertRaises(ValueError):
+                    resumo_do_ano(self.lancamentos, ano)
+        self.assertEqual(resumo_do_ano(self.lancamentos, "2026")["quantidade"], 2)
+
+    def test_limite_menor_que_1_e_rejeitado(self):
+        # Regressão: limite -1 fatiava [:-1] = "todas menos a menor".
+        for limite in (0, -1, -5, 2.5, True):
+            with self.subTest(limite=limite):
+                with self.assertRaises(ValueError):
+                    maiores_despesas(self.lancamentos, limite=limite)
+        self.assertEqual(len(maiores_despesas(self.lancamentos, limite=1)), 1)
+
+    def test_cli_mes_ano_e_limite_invalidos_exit_1_com_erro_claro(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = str(Path(pasta) / "dados.json")
+            casos = [
+                (["listar", "--mes", "lixo"], "AAAA-MM"),
+                (["listar", "--mes", "2026-13"], "AAAA-MM"),
+                (["resumo", "--mes", "2026-1"], "AAAA-MM"),
+                (["resumo", "--ano", "26"], "AAAA"),
+                (["top", "--limite", "0"], "pelo menos 1"),
+                (["top", "--limite", "-1"], "pelo menos 1"),
+            ]
+            for comando, trecho in casos:
+                with self.subTest(comando=comando):
+                    erro = io.StringIO()
+                    with contextlib.redirect_stderr(erro), \
+                            contextlib.redirect_stdout(io.StringIO()):
+                        codigo = cli.main(["--arquivo", arquivo, *comando])
+                    self.assertEqual(codigo, 1)
+                    self.assertIn(trecho, erro.getvalue())
+                    self.assertNotIn("Traceback", erro.getvalue())
+
+
+class TestSalvarAtomico(unittest.TestCase):
+    def test_salvar_sobrescreve_sem_deixar_temporario(self):
+        lancamentos = []
+        adicionar(lancamentos, "receita", "Freela", 400, "trabalho", "2026-12-12")
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "dados.json"
+            caminho.write_text("conteudo antigo\n", encoding="utf-8")
+            salvar(caminho, lancamentos)
+            self.assertEqual(carregar(caminho)[0].descricao, "Freela")
+            # Só o arquivo final fica na pasta: nada de .tmp esquecido.
+            self.assertEqual([p.name for p in Path(pasta).iterdir()], ["dados.json"])
+
+    def test_falha_na_troca_preserva_original_e_limpa_temporario(self):
+        # Se a troca final falhar, o dados.json antigo continua intacto
+        # (é o ponto da gravação atômica) e o temporário é removido.
+        lancamentos = []
+        adicionar(lancamentos, "receita", "Freela", 400, "trabalho", "2026-12-12")
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "dados.json"
+            caminho.write_text("conteudo antigo\n", encoding="utf-8")
+            with patch("financas.os.replace", side_effect=OSError("disco cheio")):
+                with self.assertRaises(OSError):
+                    salvar(caminho, lancamentos)
+            self.assertEqual(caminho.read_text(encoding="utf-8"), "conteudo antigo\n")
+            self.assertEqual([p.name for p in Path(pasta).iterdir()], ["dados.json"])
+
+
+class TestBuscaSemAcentoECsvSeguro(unittest.TestCase):
+    def test_busca_ignora_acento_nos_dois_sentidos(self):
+        itens = []
+        adicionar(itens, "despesa", "Ônibus", 12.5, "transporte", "2026-12-06")
+        adicionar(itens, "despesa", "Mercado", 300, "alimentação", "2026-12-01")
+        self.assertEqual(len(buscar(itens, "onibus")), 1)       # sem acento acha com
+        self.assertEqual(len(buscar(itens, "alimentacao")), 1)  # categoria acentuada
+        self.assertEqual(len(buscar(itens, "ALIMENTAÇÃO")), 1)  # com acento também
+        self.assertEqual(buscar(itens, "farmacia"), [])
+
+    def test_csv_neutraliza_celula_que_viraria_formula(self):
+        itens = []
+        for descricao in ("=2+2", "+cmd", "-cmd", "@cmd"):
+            adicionar(itens, "despesa", descricao, 10, "=categoria", "2026-12-01")
+        adicionar(itens, "despesa", "Mercado", 300, "alimentacao", "2026-12-02")
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = exportar_csv(itens, Path(pasta) / "saida.csv")
+            with caminho.open(encoding="utf-8", newline="") as arquivo:
+                linhas = list(csv.reader(arquivo, delimiter=";"))
+        descricoes = [linha[3] for linha in linhas[1:]]
+        categorias = [linha[4] for linha in linhas[1:]]
+        # Apóstrofo na frente: a planilha lê como texto, não como fórmula.
+        self.assertEqual(descricoes[:4], ["'=2+2", "'+cmd", "'-cmd", "'@cmd"])
+        self.assertEqual(categorias[:4], ["'=categoria"] * 4)
+        self.assertEqual(descricoes[4], "Mercado")  # célula normal intacta
+        self.assertEqual(categorias[4], "alimentacao")
 
 
 if __name__ == "__main__":

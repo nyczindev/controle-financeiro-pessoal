@@ -5,6 +5,10 @@ Exemplos:
     python main.py adicionar despesa "Mercado" 320,50 alimentacao --data 2026-12-05
     python main.py listar --mes 2026-12
     python main.py resumo --mes 2026-12
+    python main.py resumo --ano 2026
+    python main.py buscar mercado
+    python main.py top --mes 2026-12 --limite 5
+    python main.py --arquivo outro.json listar
     python main.py editar a1b2c3d4 --valor 299.90
     python main.py remover a1b2c3d4
     python main.py exportar lancamentos.csv
@@ -57,7 +61,8 @@ def montar_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--arquivo",
         default=ARQUIVO_PADRAO,
-        help=f"arquivo JSON com os dados (padrão: {ARQUIVO_PADRAO})",
+        help=f"arquivo JSON com os dados (padrão: {ARQUIVO_PADRAO}); "
+        "informe antes do comando, ex.: --arquivo outro.json listar",
     )
     subcomandos = parser.add_subparsers(dest="comando", required=True)
 
@@ -99,8 +104,14 @@ def montar_parser() -> argparse.ArgumentParser:
     p_buscar.add_argument("texto")
 
     p_top = subcomandos.add_parser("top", help="maiores despesas do mês")
-    p_top.add_argument("--mes", default=date.today().strftime("%Y-%m"))
-    p_top.add_argument("--limite", type=int, default=5)
+    p_top.add_argument(
+        "--mes",
+        default=date.today().strftime("%Y-%m"),
+        help="mês no formato AAAA-MM (padrão: mês atual)",
+    )
+    p_top.add_argument(
+        "--limite", type=int, default=5, help="quantas despesas mostrar (mínimo: 1)"
+    )
 
     p_exportar = subcomandos.add_parser("exportar", help="exporta para CSV")
     p_exportar.add_argument("destino", nargs="?", default="lancamentos.csv")

@@ -10,6 +10,10 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
+import re
+import tempfile
+import unicodedata
 import uuid
 from dataclasses import asdict, dataclass, replace
 from datetime import date
@@ -150,7 +154,9 @@ def salvar(caminho: str | Path, lancamentos: list[Lancamento]) -> None:
 
     Valida tudo antes de escrever e usa allow_nan=False: se algum valor
     for inválido (ex.: nan/inf), levanta ValueError sem gravar nada e sem
-    sobrescrever o arquivo que já existia.
+    sobrescrever o arquivo que já existia. A escrita é atômica (arquivo
+    temporário na mesma pasta + os.replace), então uma queda no meio da
+    gravação não corrompe o arquivo de dados anterior.
     """
     for lancamento in lancamentos:
         lancamento.validar()
@@ -162,7 +168,29 @@ def salvar(caminho: str | Path, lancamentos: list[Lancamento]) -> None:
     )
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    caminho.write_text(conteudo + "\n", encoding="utf-8")
+    # Gravação atômica: escreve num temporário NA MESMA pasta e só então
+    # troca pelo arquivo de verdade (os.replace). Se cair a energia ou o
+    # processo morrer no meio da escrita, o dados.json antigo continua
+    # intacto em vez de ficar truncado/corrompido.
+    temporario = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=caminho.parent,
+            prefix=f".{caminho.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as arquivo:
+            temporario = Path(arquivo.name)
+            arquivo.write(conteudo + "\n")
+            arquivo.flush()
+            os.fsync(arquivo.fileno())
+        os.replace(temporario, caminho)
+    except BaseException:
+        if temporario is not None:
+            temporario.unlink(missing_ok=True)
+        raise
 
 
 def adicionar(
@@ -228,6 +256,32 @@ def editar(
     raise ValueError(f"Nenhum lançamento encontrado com o id '{lancamento_id}'.")
 
 
+def _validar_mes(mes: str) -> str:
+    """Confere se o mês é um AAAA-MM real (ex.: 2026-12).
+
+    Sem isto, o filtro por prefixo aceitava "2026-1" (que pegava outubro,
+    novembro e dezembro juntos) e "2026-13"/"lixo" retornavam vazio em
+    silêncio, parecendo que não havia lançamento nenhum.
+    """
+    if not isinstance(mes, str) or not re.fullmatch(r"\d{4}-\d{2}", mes):
+        raise ValueError(f"Mês inválido: {mes!r}. Use o formato AAAA-MM, ex.: 2026-12.")
+    try:
+        date(int(mes[:4]), int(mes[5:7]), 1)
+    except ValueError:
+        raise ValueError(
+            f"Mês inválido: {mes!r}. Use um mês real no formato AAAA-MM, ex.: 2026-12."
+        ) from None
+    return mes
+
+
+def _validar_ano(ano: str | int) -> str:
+    """Confere se o ano é um AAAA real (ex.: 2026) e retorna como texto."""
+    texto = str(ano)
+    if not re.fullmatch(r"\d{4}", texto) or int(texto) < 1:
+        raise ValueError(f"Ano inválido: {ano!r}. Use o formato AAAA, ex.: 2026.")
+    return texto
+
+
 def filtrar(
     lancamentos: list[Lancamento],
     mes: str | None = None,
@@ -235,7 +289,8 @@ def filtrar(
 ) -> list[Lancamento]:
     """Filtra por mês (AAAA-MM) e/ou tipo, ordenando por data."""
     resultado = lancamentos
-    if mes:
+    if mes is not None:
+        mes = _validar_mes(mes)
         resultado = [item for item in resultado if item.data.startswith(mes)]
     if tipo:
         resultado = [item for item in resultado if item.tipo == tipo]
@@ -263,6 +318,18 @@ def resumo_do_mes(lancamentos: list[Lancamento], mes: str) -> dict:
     }
 
 
+def _celula_segura(texto: str) -> str:
+    """Neutraliza célula que a planilha interpretaria como fórmula.
+
+    Descrição/categoria começando com =, +, - ou @ (ex.: "=2+2") viraria
+    fórmula ao abrir o CSV no Excel/Planilhas. O apóstrofo na frente faz
+    a planilha tratar o conteúdo como texto puro.
+    """
+    if texto.lstrip(" \t")[:1] in ("=", "+", "-", "@"):
+        return "'" + texto
+    return texto
+
+
 def exportar_csv(lancamentos: list[Lancamento], caminho: str | Path) -> Path:
     """Exporta os lançamentos para CSV (abre no Excel / Google Planilhas)."""
     caminho = Path(caminho)
@@ -272,13 +339,21 @@ def exportar_csv(lancamentos: list[Lancamento], caminho: str | Path) -> Path:
         escritor.writerow(["id", "data", "tipo", "descricao", "categoria", "valor"])
         for item in sorted(lancamentos, key=lambda lancamento: lancamento.data):
             escritor.writerow(
-                [item.id, item.data, item.tipo, item.descricao, item.categoria, f"{item.valor:.2f}"]
+                [
+                    _celula_segura(item.id),
+                    item.data,
+                    item.tipo,
+                    _celula_segura(item.descricao),
+                    _celula_segura(item.categoria),
+                    f"{item.valor:.2f}",
+                ]
             )
     return caminho
 
 
 def resumo_do_ano(lancamentos: list[Lancamento], ano: str) -> dict:
     """Resume um ano inteiro, com o saldo de cada mês que teve movimento."""
+    ano = _validar_ano(ano)
     do_ano = [item for item in lancamentos if item.data.startswith(f"{ano}-")]
     entradas = sum(item.valor for item in do_ano if item.tipo == "receita")
     saidas = sum(item.valor for item in do_ano if item.tipo == "despesa")
@@ -301,18 +376,39 @@ def resumo_do_ano(lancamentos: list[Lancamento], ano: str) -> dict:
     }
 
 
+def _sem_acento(texto: str) -> str:
+    """Minúsculas sem acento: "Alimentação" vira "alimentacao"."""
+    decomposto = unicodedata.normalize("NFD", texto.casefold())
+    return "".join(letra for letra in decomposto if not unicodedata.combining(letra))
+
+
 def buscar(lancamentos: list[Lancamento], texto: str) -> list[Lancamento]:
-    """Busca por texto na descrição ou categoria (sem diferenciar maiúsculas)."""
-    termo = texto.strip().lower()
+    """Busca por texto na descrição ou categoria.
+
+    Não diferencia maiúsculas nem acento: buscar "alimentacao" acha a
+    categoria "alimentação" e "onibus" acha "Ônibus".
+    """
+    termo = _sem_acento(texto.strip())
     if not termo:
         return []
     return sorted(
-        [i for i in lancamentos if termo in i.descricao.lower() or termo in i.categoria.lower()],
+        [
+            i
+            for i in lancamentos
+            if termo in _sem_acento(i.descricao) or termo in _sem_acento(i.categoria)
+        ],
         key=lambda i: i.data,
     )
 
 
 def maiores_despesas(lancamentos: list[Lancamento], mes: str | None = None, limite: int = 5) -> list[Lancamento]:
     """Retorna as maiores despesas (opcionalmente de um mês), da maior para a menor."""
-    despesas = [i for i in lancamentos if i.tipo == "despesa" and (not mes or i.data.startswith(mes))]
+    if isinstance(limite, bool) or not isinstance(limite, int) or limite < 1:
+        # limite negativo fatiava [:-1] e devolvia "todas menos a menor".
+        raise ValueError(f"Limite inválido: {limite!r}. O limite precisa ser pelo menos 1.")
+    if mes is not None:
+        mes = _validar_mes(mes)
+    despesas = [
+        i for i in lancamentos if i.tipo == "despesa" and (mes is None or i.data.startswith(mes))
+    ]
     return sorted(despesas, key=lambda i: i.valor, reverse=True)[:limite]
