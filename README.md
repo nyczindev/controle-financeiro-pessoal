@@ -149,7 +149,7 @@ alerta, gráfico simples do mês e uma versão web reaproveitando
 
 ## Changelog
 
-- **Não lançado** — 🛡️ Rejeita `nan`/`inf` como valor, valida o
+- **v1.1.2** (22/12/2026) — 🛡️ Rejeita `nan`/`inf` como valor, valida o
   `dados.json` ao carregar (erro amigável, sem traceback e sem sobrescrever
   o arquivo), aceita vírgula decimal brasileira (`320,50`), valida
   `--mes`/`--ano`/`--limite`, grava o JSON de forma atômica, busca sem
