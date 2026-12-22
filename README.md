@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="Controle Financeiro Pessoal" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="Controle Financeiro Pessoal" width="100%"></p>
 
 <p align="center"><a href="https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml"><img alt="tests" src="https://github.com/nyczindev/controle-financeiro-pessoal/actions/workflows/tests.yml/badge.svg?branch=main"></a> <a href="https://github.com/nyczindev/controle-financeiro-pessoal/releases"><img alt="Release" src="https://img.shields.io/github/v/release/nyczindev/controle-financeiro-pessoal?label=release&color=166534"></a> <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a> <a href="#tecnologias"><img alt="Python" src="https://img.shields.io/badge/Python-s%C3%B3%20biblioteca%20padr%C3%A3o-22c55e.svg"></a></p>
 
