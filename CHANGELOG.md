@@ -6,6 +6,9 @@ Formato baseado em Keep a Changelog. Versões publicadas no GitHub Releases.
 ### Planejado (não lançado)
 - Gráfico mensal em texto; meta de economia por categoria
 
+## [1.1.4] - 2026-12-25
+- Resumo de changelog do README completo (todas as versões) e social preview atualizado para 39 testes.
+
 ## [1.1.3] - 2026-12-24
 - `carregar()` rejeita arquivo com ids duplicados, com mensagem amigável de arquivo inválido.
 - 39 testes.

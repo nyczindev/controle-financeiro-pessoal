@@ -149,10 +149,9 @@ alerta, gráfico simples do mês e uma versão web reaproveitando
 
 ## Changelog
 
-- **Não lançado** — 🛡️ Rejeita `nan`/`inf` como valor, valida o
-  `dados.json` ao carregar (erro amigável, sem traceback e sem sobrescrever
-  o arquivo), aceita vírgula decimal brasileira (`320,50`), valida
-  `--mes`/`--ano`/`--limite`, grava o JSON de forma atômica, busca sem
-  acento e neutraliza célula de CSV que viraria fórmula
+- **v1.1.4** (25/12/2026) — resumo de changelog completo e imagem de compartilhamento com a contagem atual de testes (39)
+- **v1.1.3** (24/12/2026) — `carregar()` rejeita arquivo com ids duplicados, com mensagem amigável
+- **v1.1.2** (22/12/2026) — correções da auditoria, CI ampliado e artes clean padronizadas
+- **v1.1.1** (22/12/2026) — correções de entradas inválidas e erros honestos: rejeita `nan`/`inf`, valida o `dados.json` ao carregar, aceita vírgula decimal brasileira, grava o JSON de forma atômica e neutraliza célula de CSV que viraria fórmula
 - **v1.1.0** (21/12/2026) — 🏆 Comando `top`: maiores despesas do mês, em ranking
 - **v1.0.0** (21/12/2026) — primeira versão pública, com release para download.
