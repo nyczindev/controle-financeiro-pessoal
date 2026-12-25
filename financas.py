@@ -126,6 +126,7 @@ def carregar(caminho: str | Path) -> list[Lancamento]:
         raise _invalido("o conteúdo precisa ser uma lista de lançamentos.")
 
     lancamentos = []
+    ids_vistos: set[str] = set()
     for posicao, item in enumerate(dados, 1):
         if not isinstance(item, dict):
             raise _invalido(f"o lançamento {posicao} não é um objeto JSON.")
@@ -144,6 +145,9 @@ def carregar(caminho: str | Path) -> list[Lancamento]:
             lancamento.validar()
         except ValueError as erro:
             raise _invalido(f"lançamento {posicao} inválido: {erro}") from None
+        if lancamento.id in ids_vistos:
+            raise _invalido(f"lançamento {posicao}: id duplicado {lancamento.id!r}.")
+        ids_vistos.add(lancamento.id)
         lancamento.valor = float(lancamento.valor)
         lancamentos.append(lancamento)
     return lancamentos

@@ -100,7 +100,7 @@ Resumo de 2026-12 (3 lançamentos)
 python -m unittest discover -s tests -v
 ```
 
-São 38 testes cobrindo a lógica principal: adicionar/remover/editar
+São 39 testes cobrindo a lógica principal: adicionar/remover/editar
 (inclusive que uma edição inválida não altera o lançamento original),
 validações (incluindo rejeitar `nan`/`inf` sem gravar nada, arquivo de
 dados corrompido com erro amigável sem sobrescrever o original e
@@ -149,7 +149,7 @@ alerta, gráfico simples do mês e uma versão web reaproveitando
 
 ## Changelog
 
-- **v1.1.2** (22/12/2026) — 🛡️ Rejeita `nan`/`inf` como valor, valida o
+- **Não lançado** — 🛡️ Rejeita `nan`/`inf` como valor, valida o
   `dados.json` ao carregar (erro amigável, sem traceback e sem sobrescrever
   o arquivo), aceita vírgula decimal brasileira (`320,50`), valida
   `--mes`/`--ano`/`--limite`, grava o JSON de forma atômica, busca sem

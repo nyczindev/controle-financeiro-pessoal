@@ -278,6 +278,14 @@ class TestArquivoCorrompido(unittest.TestCase):
             with self.subTest(caso=nome):
                 self.assertIn("Arquivo de dados inválido", self._carregar_texto(texto))
 
+    def test_ids_duplicados_sao_rejeitados(self):
+        item = {
+            "id": "abc12345", "tipo": "despesa", "descricao": "Mercado",
+            "valor": 10, "categoria": "alimentacao", "data": "2026-12-07",
+        }
+        texto = json.dumps([item, {**item, "descricao": "Outro"}])
+        self.assertIn("id duplicado", self._carregar_texto(texto))
+
     def test_nan_literal_no_arquivo_e_rejeitado(self):
         texto = ('[{"id": "abc12345", "tipo": "despesa", "descricao": "Teste",'
                  ' "valor": NaN, "categoria": "geral", "data": "2026-12-07"}]')
