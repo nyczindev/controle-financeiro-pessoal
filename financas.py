@@ -81,10 +81,20 @@ class Lancamento:
             raise ValueError("O valor precisa ser maior que zero.")
         if not isinstance(self.categoria, str) or not self.categoria.strip():
             raise ValueError("A categoria não pode ficar vazia.")
-        if not isinstance(self.data, str):
+        if not isinstance(self.data, str) or not re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}", self.data
+        ):
             raise ValueError(f"Data inválida: {self.data!r}. Use AAAA-MM-DD.")
-        # fromisoformat levanta ValueError se a data não for AAAA-MM-DD válida
-        date.fromisoformat(self.data)
+        # O formato exato importa: date.fromisoformat também aceita
+        # "20261205" e data de semana ("2026-W01-1"), mas gravadas assim
+        # elas não casam com o filtro por mês (AAAA-MM) e o lançamento
+        # some do resumo em silêncio. Aqui só entra AAAA-MM-DD real:
+        try:
+            date.fromisoformat(self.data)
+        except ValueError:
+            raise ValueError(
+                f"Data inválida: {self.data!r}. Use uma data real no formato AAAA-MM-DD."
+            ) from None
 
 
 def carregar(caminho: str | Path) -> list[Lancamento]:

@@ -450,5 +450,51 @@ class TestBuscaSemAcentoECsvSeguro(unittest.TestCase):
         self.assertEqual(categorias[4], "alimentacao")
 
 
+class TestDataFormatoExato(unittest.TestCase):
+    def test_data_fora_do_formato_aaaa_mm_dd_e_rejeitada(self):
+        # Regressão: date.fromisoformat aceita "20261205" e "2026-W01-1",
+        # mas gravada assim a data não casa com o filtro por mês e o
+        # lançamento sumia do resumo/listar --mes em silêncio.
+        for data in ("20261205", "2026-W01-1", "2026-2-05", "2026-02-30"):
+            with self.subTest(data=data):
+                lancamentos = []
+                with self.assertRaises(ValueError):
+                    adicionar(lancamentos, "despesa", "Mercado", 100,
+                              "alimentacao", data)
+                self.assertEqual(lancamentos, [])
+        # Data no formato certo continua entrando e aparecendo no mês:
+        lancamentos = []
+        adicionar(lancamentos, "despesa", "Mercado", 100,
+                  "alimentacao", "2026-12-05")
+        self.assertEqual(resumo_do_mes(lancamentos, "2026-12")["quantidade"], 1)
+
+    def test_editar_e_carregar_com_data_fora_do_formato(self):
+        lancamentos = []
+        novo = adicionar(lancamentos, "despesa", "Mercado", 100,
+                         "alimentacao", "2026-12-05")
+        with self.assertRaises(ValueError):
+            editar(lancamentos, novo.id, data_lancamento="20261205")
+        self.assertEqual(lancamentos[0].data, "2026-12-05")  # original intacto
+        item = {
+            "id": "abc12345", "tipo": "despesa", "descricao": "Mercado",
+            "valor": 10, "categoria": "alimentacao", "data": "20261205",
+        }
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = Path(pasta) / "dados.json"
+            caminho.write_text(json.dumps([item]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                carregar(caminho)
+            # Pela CLI também: exit 1, erro claro e nada gravado.
+            arquivo = str(Path(pasta) / "novo.json")
+            erro = io.StringIO()
+            with contextlib.redirect_stderr(erro):
+                codigo = cli.main(["--arquivo", arquivo, "adicionar", "despesa",
+                                   "Mercado", "100", "alimentacao",
+                                   "--data", "20261205"])
+            self.assertEqual(codigo, 1)
+            self.assertIn("AAAA-MM-DD", erro.getvalue())
+            self.assertFalse(Path(arquivo).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

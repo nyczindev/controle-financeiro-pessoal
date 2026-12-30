@@ -100,11 +100,12 @@ Resumo de 2026-12 (3 lançamentos)
 python -m unittest discover -s tests -v
 ```
 
-São 39 testes cobrindo a lógica principal: adicionar/remover/editar
+São 41 testes cobrindo a lógica principal: adicionar/remover/editar
 (inclusive que uma edição inválida não altera o lançamento original),
 validações (incluindo rejeitar `nan`/`inf` sem gravar nada, arquivo de
-dados corrompido com erro amigável sem sobrescrever o original e
-`--mes`/`--ano`/`--limite` inválidos), valor com vírgula decimal, resumo
+dados corrompido com erro amigável sem sobrescrever o original,
+`--mes`/`--ano`/`--limite` inválidos e data fora do formato exato
+AAAA-MM-DD, que sumiria do resumo), valor com vírgula decimal, resumo
 do mês e do ano, filtro, busca sem acento, ranking de maiores despesas,
 salvar/carregar JSON com gravação atômica e exportar CSV sem célula
 virar fórmula.

@@ -3,6 +3,10 @@
 Formato baseado em Keep a Changelog. Versões publicadas no GitHub Releases.
 
 ## [Unreleased]
+### Corrigido
+- Data fora do formato exato AAAA-MM-DD (ex.: `20261205`, `2026-W01-1`) é rejeitada ao adicionar/editar/carregar: antes era aceita e o lançamento sumia do resumo e do filtro por mês em silêncio.
+- 41 testes.
+
 ### Planejado (não lançado)
 - Gráfico mensal em texto; meta de economia por categoria
 
